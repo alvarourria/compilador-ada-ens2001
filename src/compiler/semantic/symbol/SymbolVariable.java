@@ -1,0 +1,45 @@
+package compiler.semantic.symbol;
+
+import es.uned.lsi.compiler.semantic.ScopeIF;
+import es.uned.lsi.compiler.semantic.symbol.SymbolBase;
+import es.uned.lsi.compiler.semantic.type.TypeIF;
+
+/**
+ * Class for SymbolVariable.
+ */
+public class SymbolVariable
+    extends SymbolBase
+{
+    private int address = 0;
+
+    /**
+     * Constructor for SymbolVariable.
+     * @param scope The declaration scope.
+     * @param name The symbol name.
+     * @param type The symbol type.
+     */
+    public SymbolVariable (ScopeIF scope,
+                           String name,
+                           TypeIF type)
+    {
+        super (scope, name, type);
+    }
+
+    /**
+     * Returns the memory address (filled in Phase 2).
+     * @return the address.
+     */
+    public int getAddress ()
+    {
+        return address;
+    }
+
+    /**
+     * Sets the memory address.
+     * @param address The address to set.
+     */
+    public void setAddress (int address)
+    {
+        this.address = address;
+    }
+}

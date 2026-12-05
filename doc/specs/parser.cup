@@ -1,0 +1,471 @@
+package compiler.syntax;
+
+
+import java_cup.runtime.Symbol;
+import java.util.*;
+
+import es.uned.lsi.compiler.lexical.*;
+import es.uned.lsi.compiler.code.*;
+import es.uned.lsi.compiler.intermediate.*;
+import es.uned.lsi.compiler.semantic.*;
+import es.uned.lsi.compiler.semantic.symbol.*;
+import es.uned.lsi.compiler.semantic.type.*;
+import es.uned.lsi.compiler.syntax.*;
+
+import compiler.CompilerContext;
+import compiler.lexical.*;
+import compiler.syntax.nonTerminal.*;
+import compiler.semantic.symbol.*;
+import compiler.semantic.type.*;
+import compiler.intermediate.*;
+import compiler.code.*;
+
+//Importado por mi
+import compiler.pec.*;
+
+
+action code {:
+
+	SyntaxErrorManager   syntaxErrorManager   = CompilerContext.getSyntaxErrorManager();
+	SemanticErrorManager semanticErrorManager = CompilerContext.getSemanticErrorManager ();
+	ScopeManagerIF       scopeManager         = CompilerContext.getScopeManager ();
+	FinalCodeFactoryIF   finalCodeFactory     = CompilerContext.getFinalCodeFactory ();
+	AccionesSemanticas   as                   = new AccionesSemanticas();
+
+:}
+
+parser code {:
+	SyntaxErrorManager syntaxErrorManager = CompilerContext.getSyntaxErrorManager();
+
+	public void syntax_error(Symbol symbol)
+	{
+	    Token token = (Token) symbol.value;
+	    syntaxErrorManager.syntaxError ("Error sintactico", token);
+	}
+
+	public void unrecovered_syntax_error(java_cup.runtime.Symbol symbol)
+	{
+	    Token token = (Token) symbol.value;
+	    syntaxErrorManager.syntaxFatalError ("Error fatal", token);
+	}
+:}
+
+// TERMINALES
+
+terminal Token MULT;
+terminal Token MINUS;
+terminal Token MAYOR;
+terminal Token DISTINTO;
+terminal Token ASIGNACION;
+terminal Token ACCESO;
+terminal Token PARENTESISAP;
+terminal Token PARENTESISCIERRE;
+terminal Token DELIMCOMENTARIO;
+terminal Token DELIMCADENA;
+terminal Token DELIMLISTA;
+terminal Token DELIMPUNTOCOMA;
+terminal Token DELIMTIPO;
+terminal Token ENTERO;
+terminal Token BOOLEANO;
+terminal Token CADENACARACTERES;
+terminal Token IDENTIFICADOR;
+terminal Token CONSTANT;
+terminal Token AND;
+terminal Token PUTLINE;
+terminal Token WHILE;
+terminal Token ELSE;
+terminal Token RETURN;
+terminal Token IF;
+terminal Token PROCEDURE;
+terminal Token RECORD;
+terminal Token FUNCTION;
+terminal Token IS;
+terminal Token THEN;
+terminal Token INTEGER;
+terminal Token BOOLEAN;
+terminal Token END;
+terminal Token BEGIN;
+terminal Token LOOP;
+terminal Token OUT;
+terminal Token TYPE;
+terminal Token IDERR;
+
+
+
+
+// NO TERMINALES
+
+non terminal  		        program;
+non terminal Axiom		        axiom;
+non terminal                    declaraciones;
+non terminal                    declConstantes;
+non terminal                    grupoDeclaraciones1;
+non terminal                    declTipos;
+non terminal                    grupoDeclaraciones2;
+non terminal                    declVariables;
+non terminal                    grupoDeclaraciones3;
+non terminal                    declSubprogramas;
+non terminal                    constante;
+non terminal TypeIF             literal;
+non terminal                    declTipo;
+non terminal                    declCampos;
+non terminal                    declCampo;
+non terminal TypeIF             tipo;
+non terminal TypeIF             declVariable;
+non terminal                    declSubprograma;
+non terminal                    declFunction;
+non terminal                    declFunctionHeader;
+non terminal                    declProcedimiento;
+non terminal                    declProcedimientoHeader;
+non terminal                    declParametros;
+non terminal TypeIF             tipoRetorno;
+non terminal                    declaracionesFunction;
+non terminal Token              cuerpoFunction;
+non terminal                    declParametro;
+non terminal                    listaParametros;
+non terminal                    sentencias;
+non terminal                    sentencia;
+non terminal                    sentenciaPutLine;
+non terminal                    sentenciaAsignacion;
+non terminal                    sentenciaIf;
+non terminal                    sentenciaIfHeader;
+non terminal                    sentenciaWhile;
+non terminal                    sentenciaWhileCondicion;
+non terminal                    sentenciaReturn;
+non terminal                    sentenciaProcedimiento;
+non terminal ExprInfo           ref;
+non terminal ExprInfo           expresion;
+non terminal ExprInfo           expresionAccesoRegistro;
+non terminal ExprInfo           parametro;
+non terminal ExprInfo           exprFuncion;
+non terminal                    operadorLogico;
+non terminal                    operadorRelacional;
+non terminal                    operadorAritmetico;
+non terminal ExprInfo           operando;
+non terminal java.util.List     listaParametrosInvocacion;
+non terminal Token              cuerpo;
+
+
+
+// RELACIONES DE PRECEDENCIA Y ASOCIATIVIDAD
+
+precedence left     AND;
+precedence left     DISTINTO;
+precedence left     MAYOR;
+precedence left     MINUS;
+precedence left     MULT;
+precedence left     IDENTIFICADOR, ACCESO, PARENTESISAP, PARENTESISCIERRE;
+
+
+
+// REGLAS DE PRODUCCIÓN
+
+
+start with program;
+
+program ::=
+  {:
+        syntaxErrorManager.syntaxInfo ("Starting parsing...");
+   :}
+  axiom:ax
+  {:
+  		// No modificar esta estructura, aunque se pueden añadir más acciones semánticas
+
+  		List intermediateCode = ax.getIntermediateCode ();
+  		finalCodeFactory.create (intermediateCode);
+		
+  		// En caso de no comentarse las dos sentencias anteriores se puede generar una excepcion
+  		// en las llamadas a cupTest si el compilador no está completo. Esto es debido a que 
+  		// aún no se tendrá implementada la generación de código intermedio ni final.
+  		// Para la entrega final deberán descomentarse y usarse.
+
+  		syntaxErrorManager.syntaxInfo ("Parsing process ended.");
+
+   :};
+
+
+axiom ::=
+    PROCEDURE IDENTIFICADOR:id
+    {:  as.abrirAmbitoPrograma(id); :}
+    PARENTESISAP PARENTESISCIERRE IS
+    declaraciones
+    cuerpo:endId
+    {:
+        as.cerrarAmbitoPrograma(endId);
+        RESULT = new Axiom();
+        RESULT.setIntermediateCode(as.getIntermediateCode());
+    :};
+
+
+
+//declaraciones
+declaraciones ::= declConstantes grupoDeclaraciones1 | grupoDeclaraciones1;
+grupoDeclaraciones1 ::= declTipos grupoDeclaraciones2 | grupoDeclaraciones2;
+grupoDeclaraciones2 ::= declVariables grupoDeclaraciones3 | grupoDeclaraciones3;
+grupoDeclaraciones3 ::= declSubprogramas | ;
+
+//declaración de constantes
+declConstantes ::= constante | declConstantes constante ;
+
+// constants: two alternatives for integer and boolean literals
+constante ::=
+    IDENTIFICADOR:id DELIMTIPO CONSTANT ASIGNACION ENTERO:lit DELIMPUNTOCOMA
+    {: as.declararConstanteInt(id, lit); :}
+    |
+    IDENTIFICADOR:id DELIMTIPO CONSTANT ASIGNACION BOOLEANO:lit DELIMPUNTOCOMA
+    {: as.declararConstanteBool(id, lit); :};
+
+// literal — returns TypeIF (used for completeness; constants handled directly above)
+literal ::=
+    ENTERO  {: RESULT = as.getTypeInteger(); :}
+    |
+    BOOLEANO {: RESULT = as.getTypeBoolean(); :};
+
+//declaración de tipos estructurados
+declTipos ::= declTipo | declTipos declTipo ;
+
+declTipo ::=
+    TYPE IDENTIFICADOR:id IS RECORD
+    {: as.iniciarDeclTipo(id); :}
+    declCampos
+    END RECORD DELIMPUNTOCOMA
+    {: as.finalizarDeclTipo(); :};
+
+
+declCampos ::= declCampo | declCampos declCampo;
+
+declCampo ::=
+    IDENTIFICADOR:id DELIMTIPO tipo:t DELIMPUNTOCOMA
+    {: as.agregarCampo(id, t); :};
+
+
+//declaración de variables globales
+declVariables ::= declVariable | declVariables declVariable;
+
+// declVariable returns TypeIF so the type propagates upward for comma-separated lists
+declVariable ::=
+    IDENTIFICADOR:id DELIMTIPO tipo:t DELIMPUNTOCOMA
+    {: as.declararVariable(id, t); RESULT = t; :}
+    |
+    IDENTIFICADOR:id DELIMLISTA declVariable:t
+    {: as.declararVariable(id, t); RESULT = t; :};
+
+tipo ::=
+    INTEGER     {: RESULT = as.getTypeInteger(); :}
+    |
+    BOOLEAN     {: RESULT = as.getTypeBoolean(); :}
+    |
+    IDENTIFICADOR:id {: RESULT = as.resolverTipo(id); :};
+
+//declaración subprograma
+declSubprogramas ::= declSubprograma | declSubprogramas declSubprograma;
+declSubprograma ::= declFunction | declProcedimiento;
+
+//declaración función — factor common prefix to avoid mid-rule action conflicts
+// declFunctionHeader opens the scope; registrarFuncion is called after tipoRetorno
+declFunctionHeader ::=
+    FUNCTION IDENTIFICADOR:id
+    {: as.abrirAmbitoFuncion(id); :};
+
+declFunction ::=
+    declFunctionHeader PARENTESISAP declParametros PARENTESISCIERRE RETURN tipoRetorno:tr IS
+    {: as.registrarFuncion(tr); :}
+    declaracionesFunction
+    cuerpoFunction:endId
+    {: as.cerrarAmbitoFuncion(endId); :}
+    |
+    declFunctionHeader PARENTESISAP PARENTESISCIERRE RETURN tipoRetorno:tr IS
+    {: as.registrarFuncion(tr); :}
+    declaracionesFunction
+    cuerpoFunction:endId
+    {: as.cerrarAmbitoFuncion(endId); :};
+
+
+declParametros ::= declParametro DELIMPUNTOCOMA declParametros | declParametro;
+
+declParametro ::=
+    listaParametros DELIMTIPO tipo:t
+    {: as.registrarParametros(t, false); :}
+    |
+    listaParametros DELIMTIPO OUT tipo:t
+    {: as.registrarParametros(t, true); :};
+
+// accumulate parameter names (prepend because grammar is right-recursive)
+listaParametros ::=
+    IDENTIFICADOR:id DELIMLISTA listaParametros
+    {: as.agregarNombreParametro(id); :}
+    |
+    IDENTIFICADOR:id
+    {: as.agregarNombreParametro(id); :};
+
+tipoRetorno ::=
+    INTEGER  {: RESULT = as.getTypeInteger(); :}
+    |
+    BOOLEAN  {: RESULT = as.getTypeBoolean(); :};
+
+declaracionesFunction ::= grupoDeclaraciones1;
+
+// cuerpoFunction returns the end-identifier token for name verification
+cuerpoFunction ::=
+    BEGIN
+        sentencias
+    END IDENTIFICADOR:idEnd DELIMPUNTOCOMA
+    {: RESULT = idEnd; :};
+
+
+//declaración procedimiento — factor common prefix to avoid mid-rule action conflicts
+declProcedimientoHeader ::=
+    PROCEDURE IDENTIFICADOR:id
+    {: as.abrirAmbitoProcedimiento(id); :};
+
+declProcedimiento ::=
+    declProcedimientoHeader PARENTESISAP declParametros PARENTESISCIERRE IS
+    {: as.registrarProcedimiento(); :}
+    declaracionesFunction
+    cuerpo:endId
+    {: as.cerrarAmbitoProcedimiento(endId); :}
+    |
+    declProcedimientoHeader PARENTESISAP PARENTESISCIERRE IS
+    {: as.registrarProcedimiento(); :}
+    declaracionesFunction
+    cuerpo:endId
+    {: as.cerrarAmbitoProcedimiento(endId); :};
+
+
+//cuerpo — returns the end-identifier token for name verification
+cuerpo ::=
+    BEGIN
+        sentencias
+    END IDENTIFICADOR:idEnd DELIMPUNTOCOMA
+    {: RESULT = idEnd; :}
+    |
+    BEGIN
+    END IDENTIFICADOR:idEnd DELIMPUNTOCOMA
+    {: RESULT = idEnd; :};
+
+
+
+//sentencias
+sentencias ::= sentencia sentencias | sentencia;
+sentencia ::= sentenciaPutLine | sentenciaAsignacion | sentenciaIf | sentenciaWhile | sentenciaReturn | sentenciaProcedimiento;
+
+//sentencia asignación
+sentenciaAsignacion ::=
+    ref:r ASIGNACION:tok expresion:e DELIMPUNTOCOMA
+    {: as.verificarAsignacion(r, e, tok); :};
+
+ref ::=
+    IDENTIFICADOR:id     {: RESULT = as.getTipoIdentificador(id); :}
+    |
+    expresionAccesoRegistro:e {: RESULT = e; :};
+
+//sentencia if — uses auxiliary non-terminal to avoid mid-rule symbol-reference issues
+sentenciaIfHeader ::=
+    IF:tok expresion:e
+    {: as.iniciarIf(e, tok); :};
+
+sentenciaIf ::=
+    sentenciaIfHeader THEN sentencias END IF DELIMPUNTOCOMA
+    {: as.finalizarIf(); :}
+    |
+    sentenciaIfHeader THEN sentencias {: as.iniciarElse(); :} ELSE sentencias END IF DELIMPUNTOCOMA
+    {: as.finalizarIfElse(); :};
+
+//sentencia while — auxiliary non-terminal emits test label before condition
+// sentenciaWhileCondicion: matches "WHILE {emit-label} expr {emit-IFF}"
+sentenciaWhileCondicion ::=
+    WHILE {: as.preIniciarWhile(); :} expresion:e
+    {: as.posIniciarWhile(e); :};
+
+sentenciaWhile ::=
+    sentenciaWhileCondicion LOOP sentencias END LOOP DELIMPUNTOCOMA
+    {: as.finalizarWhile(); :};
+
+
+//sentencia Put_line
+sentenciaPutLine ::= PUTLINE PARENTESISAP parametro:p PARENTESISCIERRE DELIMPUNTOCOMA
+    {: as.emitirPutLine(p); :};
+
+parametro ::=
+    expresion:e          {: RESULT = e; :}
+    |
+    CADENACARACTERES:s   {: RESULT = as.getExprStringLiteral(s); :};
+
+//sentencia Return
+sentenciaReturn ::=
+    RETURN:tok expresion:e DELIMPUNTOCOMA
+    {: as.checkRetorno(e, tok); :};
+
+
+
+//sentencia llamada procedimiento
+sentenciaProcedimiento ::= exprFuncion DELIMPUNTOCOMA;
+
+
+
+//expresiones
+expresion ::=
+    expresion:e1 AND:tok expresion:e2
+    {: RESULT = as.checkOperacionLogica(e1, e2, tok); :}
+    |
+    expresion:e1 DISTINTO:tok expresion:e2
+    {: RESULT = as.checkOperacionRelacional(e1, e2, tok); :}
+    |
+    expresion:e1 MAYOR:tok expresion:e2
+    {: RESULT = as.checkOperacionRelacional(e1, e2, tok); :}
+    |
+    expresion:e1 MINUS:tok expresion:e2
+    {: RESULT = as.checkOperacionAritmetica(e1, e2, tok); :}
+    |
+    expresion:e1 MULT:tok expresion:e2
+    {: RESULT = as.checkOperacionAritmetica(e1, e2, tok); :}
+    |
+    expresionAccesoRegistro:e   {: RESULT = e; :}
+    |
+    exprFuncion:e               {: RESULT = e; :}
+    |
+    operando:e                  {: RESULT = e; :}
+    |
+    PARENTESISAP expresion:e PARENTESISCIERRE {: RESULT = e; :};
+
+operando ::=
+    BOOLEANO:b      {: RESULT = as.getExprBoolLiteral(b); :}
+    |
+    IDENTIFICADOR:id {: RESULT = as.getTipoIdentificador(id); :}
+    |
+    ENTERO:e        {: RESULT = as.getExprIntLiteral(e); :};
+
+operadorRelacional ::= DISTINTO | MAYOR;
+operadorAritmetico ::= MINUS | MULT;
+operadorLogico     ::= AND;
+
+//expresion de acceso a campos de registros
+expresionAccesoRegistro ::=
+    IDENTIFICADOR:rec ACCESO IDENTIFICADOR:field
+    {: RESULT = as.getTipoAccesoRegistro(rec, field); :}
+    |
+    IDENTIFICADOR:rec ACCESO expresionAccesoRegistro:e
+    {: RESULT = e; :};
+
+//invocación de funciones / procedimientos
+exprFuncion ::=
+    IDENTIFICADOR:id PARENTESISAP listaParametrosInvocacion:args PARENTESISCIERRE
+    {: RESULT = as.checkLlamadaSubprograma(id, args); :}
+    |
+    IDENTIFICADOR:id PARENTESISAP PARENTESISCIERRE
+    {: RESULT = as.checkLlamadaSubprograma(id, new java.util.ArrayList()); :};
+
+// Build the argument type list bottom-up (prepend for correct order with right-recursion)
+listaParametrosInvocacion ::=
+    expresion:e
+    {:
+        java.util.List lst = new java.util.ArrayList();
+        lst.add(e);
+        RESULT = lst;
+    :}
+    |
+    expresion:e DELIMLISTA listaParametrosInvocacion:rest
+    {:
+        rest.add(0, e);
+        RESULT = rest;
+    :};

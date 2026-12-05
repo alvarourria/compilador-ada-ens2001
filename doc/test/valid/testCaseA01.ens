@@ -1,0 +1,4 @@
+MOVE #65535, .SP
+MOVE .SP, .IX
+HALT
+

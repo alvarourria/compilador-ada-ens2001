@@ -1,0 +1,21 @@
+-- registros: acceso a campos mediante variables enteras
+
+procedure testCase08 () is
+
+   x: Integer;
+   y: Integer;
+
+begin
+
+   Put_line ("registros");
+
+   x := 10;
+   y := 7;
+
+   Put_line ("v1x(10):");
+   Put_line (x);
+
+   Put_line ("v1y(7):");
+   Put_line (y);
+
+end testCase08;
